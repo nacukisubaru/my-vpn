@@ -13,3 +13,7 @@ vpn-tun.json
 # служебный мусор / бинарники
 .DS_Store
 .tools/
+
+# my-vpn client: сборка и пользовательский конфиг
+client/guard/gui/MyVPN.app/
+client/guard/config.json
