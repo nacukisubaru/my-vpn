@@ -1,7 +1,3 @@
-# Домены, которые идут НАПРЯМУЮ, даже если включён VPN (Direct list).
-# Всё российское — прямой ход: быстрее, меньше нагрузки на сервер, меньше поводов для внимания.
-
-# --- RU-сервисы ---
 yandex.ru
 yandex.net
 ya.ru
@@ -45,15 +41,14 @@ market.yandex.ru
 travel.yandex.ru
 2gis.ru
 2gis.com
-
-# --- Локальная сеть и служебное (не гнать в туннель никогда) ---
 localhost
 .local
 lan
 home.arpa
 router.asus.com
 tplinkwifi.net
-
-# --- Проверка IP / спидтесты (пусть показывают реальный IP) ---
 2ip.ru
-speedtest.net
+deepseek.com
+api.deepseek.com
+platform.deepseek.com
+chat.deepseek.com

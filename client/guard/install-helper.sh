@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="/usr/local/lib/myvpn"
 HELPER="/usr/local/sbin/myvpn-helper"
 
-mkdir -p "$DEST/client/guard" "$DEST/client" "$DEST/data" "$DEST/.tools"
+mkdir -p "$DEST/client/guard" "$DEST/client" "$DEST/data" "$DEST/.tools" /usr/local/sbin /etc/sudoers.d
 install -m 755 "$ROOT/client/guard/engine.py" "$DEST/client/guard/engine.py"
 install -m 755 "$ROOT/.tools/xray" "$DEST/.tools/xray"
 install -m 755 "$ROOT/.tools/sing-box" "$DEST/.tools/sing-box"

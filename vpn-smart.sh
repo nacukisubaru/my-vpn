@@ -121,26 +121,37 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "== запускаю Xray =="
-"$XRAY" run -c "$CFG" > "$LOG" 2>&1 &
-XPID=$!
-echo "$XPID" > "$PIDFILE"
-for _ in $(seq 1 30); do nc -z 127.0.0.1 "$SOCKS_PORT" 2>/dev/null && break; sleep 0.5; done
-sleep 1
-if ! nc -z 127.0.0.1 "$SOCKS_PORT" 2>/dev/null; then
+OK=0
+for attempt in 1 2 3 4 5; do
+  "$XRAY" run -c "$CFG" > "$LOG" 2>&1 &
+  XPID=$!
+  echo "$XPID" > "$PIDFILE"
+  for _ in $(seq 1 30); do
+    nc -z 127.0.0.1 "$SOCKS_PORT" 2>/dev/null && { OK=1; break; }
+    sleep 0.5
+  done
+  [ "$OK" = "1" ] && break
+  echo "   Xray не занял 1080 (попытка $attempt), жду освобождения порта…"
+  kill "$XPID" 2>/dev/null || true
+  rm -f "$PIDFILE"
+  sleep 2
+done
+if [ "$OK" != "1" ]; then
   echo "❌ Xray не поднял SOCKS. Лог:"
   tail -20 "$LOG"
   exit 1
 fi
 
-echo "== проверка YouTube через туннель =="
-CODE=$(curl -s -o /dev/null --max-time 25 --socks5-hostname "127.0.0.1:$SOCKS_PORT" \
-  -w "%{http_code}" https://www.youtube.com)
-if [ "$CODE" != "200" ]; then
-  echo "❌ YouTube вернул http=$CODE. Лог:"
-  tail -20 "$LOG"
-  exit 1
+echo "== проверка туннеля =="
+# YouTube/один сайт не должен блокировать весь proxy-режим: проверяем
+# нейтральный gstatic с коротким таймаутом и включаем прокси в любом случае.
+CODE=$(curl -s -o /dev/null --max-time 8 --socks5-hostname "127.0.0.1:$SOCKS_PORT" \
+  -w "%{http_code}" https://www.gstatic.com/generate_204)
+if [ "$CODE" = "204" ]; then
+  echo "   туннель: OK"
+else
+  echo "⚠️  проверка туннеля вернула http=$CODE — включаю прокси всё равно"
 fi
-echo "   YouTube: http=200"
 
 SVC=$(active_service) || { echo "❌ не удалось определить активный сетевой сервис"; exit 1; }
 echo "== включаю системный прокси ($SVC) =="

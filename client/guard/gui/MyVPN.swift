@@ -8,6 +8,16 @@ struct ClientConfig: Codable {
     var bypass_lan: Bool
     var split_routing: Bool?
     var tun_mode: Bool?
+    // Поля TUN/DNS. Раньше при сохранении из GUI они терялись и engine
+    // возвращался к дефолтам. Теперь сохраняем их обратно.
+    var tun_mtu: Int?
+    var tun_stack: String?
+    var udp443: String?
+    var xray_route_only: Bool?
+    var sniff_timeout: String?
+    var proxy_ips: [String]?
+    var exclude_hosts: [String]?
+    var exclude_ips: [String]?
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -16,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var linkField: NSTextField!
     var proxyView: NSTextView!
     var directView: NSTextView!
+    var proxyAddField: NSTextField!
+    var directAddField: NSTextField!
     var tunCheck: NSButton!
     var splitCheck: NSButton!
     var bypassCheck: NSButton!
@@ -24,6 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var disconnectButton: NSButton!
     var repoRoot: URL!
     var proxyProcess: Process?
+    var cfgTunMtu = 1280
+    var cfgTunStack = "mixed"
+    var cfgUdp443 = "reject"
+    var cfgXrayRouteOnly = true
+    var cfgSniffTimeout = "3s"
+    var cfgProxyIps: [String]?
+    var cfgExcludeHosts: [String]?
+    var cfgExcludeIps: [String]?
 
     let workdir = "/tmp/myvpn"
     let configRelative = "client/guard/config.json"
@@ -132,10 +152,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cols.orientation = .horizontal
         cols.spacing = 12
         cols.distribution = .fillEqually
-        let (proxyCol, pv) = makeColumn("Через VPN (proxy)")
-        let (directCol, dv) = makeColumn("Напрямую (direct)")
+        let (proxyCol, pv, pa) = makeColumn("Через VPN (proxy)", tag: 0)
+        let (directCol, dv, da) = makeColumn("Напрямую (direct)", tag: 1)
         proxyView = pv
         directView = dv
+        proxyAddField = pa
+        directAddField = da
         cols.addArrangedSubview(proxyCol)
         cols.addArrangedSubview(directCol)
         stack.addArrangedSubview(cols)
@@ -176,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    func makeColumn(_ title: String) -> (NSView, NSTextView) {
+    func makeColumn(_ title: String, tag: Int) -> (NSView, NSTextView, NSTextField) {
         let label = NSTextField(labelWithString: title)
         label.font = NSFont.boldSystemFont(ofSize: 12)
         let scroll = NSScrollView()
@@ -184,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scroll.borderType = .bezelBorder
         let tv = NSTextView()
         tv.isEditable = true
+        tv.isSelectable = true
         tv.isRichText = false
         tv.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         tv.isVerticallyResizable = true
@@ -191,13 +214,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tv.autoresizingMask = [.width]
         tv.textContainer?.widthTracksTextView = true
         scroll.documentView = tv
-        scroll.heightAnchor.constraint(equalToConstant: 430).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 390).isActive = true
         scroll.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
-        let v = NSStackView(views: [label, scroll])
+
+        let addField = NSTextField(string: "")
+        addField.placeholderString = "новый домен"
+        addField.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        let addBtn = NSButton(title: "+", target: self, action: #selector(addDomain))
+        addBtn.tag = tag
+        addBtn.bezelStyle = .rounded
+        let delBtn = NSButton(title: "−", target: self, action: #selector(removeDomain))
+        delBtn.tag = tag
+        delBtn.bezelStyle = .rounded
+        let addRow = NSStackView(views: [addField, addBtn, delBtn])
+        addRow.orientation = .horizontal
+        addRow.spacing = 4
+
+        let hint = NSTextField(labelWithString: "Список можно править; − удаляет выделенную строку")
+        hint.font = NSFont.systemFont(ofSize: 10)
+        hint.textColor = .secondaryLabelColor
+
+        let v = NSStackView(views: [label, scroll, addRow, hint])
         v.orientation = .vertical
         v.alignment = .leading
         v.spacing = 6
-        return (v, tv)
+        return (v, tv, addField)
+    }
+
+    @objc func addDomain(_ sender: NSButton) {
+        let field = sender.tag == 0 ? proxyAddField : directAddField
+        let view = sender.tag == 0 ? proxyView : directView
+        var d = field!.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if d.isEmpty { return }
+        if d.hasPrefix("domain:") { d = String(d.dropFirst("domain:".count)) }
+        if d.contains(" ") || d.hasPrefix("#") || d.hasPrefix("---") || d.hasPrefix("geosite:") || d.hasPrefix("geoip:") {
+            showAlert("Некорректный домен", "Введи домен без пробелов, например instagram.com")
+            return
+        }
+        var text = view!.string
+        if !text.isEmpty && !text.hasSuffix("\n") { text += "\n" }
+        text += d + "\n"
+        view!.string = text
+        field!.stringValue = ""
+    }
+
+    @objc func removeDomain(_ sender: NSButton) {
+        let view = sender.tag == 0 ? proxyView : directView
+        let ns = view!.string as NSString
+        var range = view!.selectedRange()
+        if range.length == 0 {
+            if ns.length == 0 { return }
+            let loc = min(range.location, max(0, ns.length - 1))
+            range = ns.lineRange(for: NSRange(location: loc, length: 0))
+        }
+        if range.length > 0 {
+            view!.textStorage?.replaceCharacters(in: range, with: "")
+        }
     }
 
     // MARK: - Config
@@ -206,6 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return lines.compactMap { raw in
             var s = raw.trimmingCharacters(in: .whitespaces)
             if s.isEmpty || s.hasPrefix("#") || s.hasPrefix("---") { return nil }
+            if s.hasPrefix("domain:") { s = String(s.dropFirst("domain:".count)) }
+            if s.hasPrefix("geosite:") || s.hasPrefix("geoip:") || s.hasPrefix("regexp:") { return nil }
             if let hash = s.firstIndex(of: "#") {
                 s = String(s[..<hash]).trimmingCharacters(in: .whitespaces)
             }
@@ -229,6 +303,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bypassCheck.state = cfg.bypass_lan ? .on : .off
             splitCheck.state = (cfg.split_routing ?? true) ? .on : .off
             tunCheck.state = (cfg.tun_mode ?? true) ? .on : .off
+            cfgTunMtu = cfg.tun_mtu ?? 1280
+            cfgTunStack = cfg.tun_stack ?? "mixed"
+            cfgUdp443 = cfg.udp443 ?? "reject"
+            cfgXrayRouteOnly = cfg.xray_route_only ?? true
+            cfgSniffTimeout = cfg.sniff_timeout ?? "3s"
+            cfgProxyIps = cfg.proxy_ips
+            cfgExcludeHosts = cfg.exclude_hosts
+            cfgExcludeIps = cfg.exclude_ips
             return
         }
         linkField.stringValue = "client/vless-smart.txt"
@@ -247,7 +329,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let cfg = ClientConfig(link_file: link, proxy_domains: proxy, direct_domains: direct,
                                bypass_lan: bypassCheck.state == .on,
                                split_routing: splitCheck.state == .on,
-                               tun_mode: tunCheck.state == .on)
+                               tun_mode: tunCheck.state == .on,
+                               tun_mtu: cfgTunMtu,
+                               tun_stack: cfgTunStack,
+                               udp443: cfgUdp443,
+                               xray_route_only: cfgXrayRouteOnly,
+                               sniff_timeout: cfgSniffTimeout,
+                               proxy_ips: cfgProxyIps,
+                               exclude_hosts: cfgExcludeHosts,
+                               exclude_ips: cfgExcludeIps)
         do {
             let data = try JSONEncoder().encode(cfg)
             try data.write(to: URL(fileURLWithPath: configPath))
@@ -370,6 +460,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return runHelper(["status"]).0 == 0
     }
 
+    func stopTun() -> Bool {
+        guard helperWorks() else {
+            if isTunRunning() {
+                DispatchQueue.main.async {
+                    self.showAlert("TUN запущен без helper",
+                                  "Один раз выполни:\nsudo \(self.repoRoot.path)/client/guard/install-helper.sh")
+                }
+                return false
+            }
+            return true
+        }
+        let (rc, out) = runHelper(["stop"])
+        if rc != 0 {
+            DispatchQueue.main.async {
+                self.showAlert("Не удалось остановить TUN", out)
+            }
+            return false
+        }
+        return true
+    }
+
     func startTunArgs() -> [String] {
         return ["start", "--mode", "tun", "--config", configPath, "--workdir", workdir,
                 "--xray", xrayPath, "--sing-box", singboxPath]
@@ -393,6 +504,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func isProxyRunning() -> Bool { pgrep("client/config-smart-82.json") }
 
     func startProxy() {
+        // Нельзя держать TUN и proxy одновременно: браузер уйдёт в прокси,
+        // а TUN перехватит остальное — получаются зависания.
+        if !stopTun() { return }
         if proxyProcess?.isRunning == true {
             statusLabel.stringValue = "Уже подключено"
             return
@@ -437,10 +551,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func connect() {
         guard saveConfig() else { return }
         if tunCheck.state == .on {
-            if isTunRunning() {
-                statusLabel.stringValue = "Уже подключено (TUN)"
-                return
-            }
             // Если остался системный прокси от proxy-режима — выключаем,
             // иначе браузер пойдёт через прокси, а не через TUN.
             stopProxy()
@@ -451,6 +561,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                           "Один раз выполни в Terminal:\n\nsudo \(repoRoot.path)/client/guard/install-helper.sh\n\nПосле этого Connect работает без пароля.")
                 return
             }
+            // Перезапуск TUN, чтобы применить новые Split/списки/настройки.
+            if !stopTun() { return }
             statusLabel.stringValue = "Запускаю TUN (без пароля)…"
             statusLabel.textColor = .secondaryLabelColor
             DispatchQueue.global().async {
@@ -476,13 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func disconnect() {
         statusLabel.stringValue = "Останавливаю…"
         DispatchQueue.global().async {
-            if self.isTunRunning() {
-                if self.helperWorks() {
-                    _ = self.runHelper(["stop"])
-                } else {
-                    _ = self.runAdmin(self.stopTunArgs())
-                }
-            }
+            _ = self.stopTun()
             self.stopProxy()
             DispatchQueue.main.async {
                 self.statusLabel.stringValue = "Disconnected"
@@ -516,7 +622,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func refreshStatus() {
         let tun = isTunRunning()
         let proxy = isProxyRunning()
-        if tun {
+        if tun && proxy {
+            statusLabel.stringValue = "Конфликт: TUN + proxy"
+            statusLabel.textColor = .systemRed
+            statusItem.button?.title = "VPN ⚠"
+        } else if tun {
             statusLabel.stringValue = "Connected (TUN)"
             statusLabel.textColor = .systemGreen
             statusItem.button?.title = "VPN ●"
@@ -537,13 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func quitApp() {
-        if isTunRunning() {
-            if helperWorks() {
-                _ = runHelper(["stop"])
-            } else {
-                _ = runAdmin(stopTunArgs())
-            }
-        }
+        guard stopTun() else { return }
         stopProxy()
         NSApp.terminate(nil)
     }

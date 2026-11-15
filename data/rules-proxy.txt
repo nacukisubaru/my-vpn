@@ -1,8 +1,3 @@
-# Домены, которые идут ЧЕРЕЗ VPN (v2raytun → Routing → Proxy list).
-# Всё, чего нет ни здесь, ни в rules-direct.txt — идёт напрямую (direct).
-# Формат: по одному домену, поддерживаются суффиксы (example.com покроет sub.example.com).
-
-# --- Google / YouTube ---
 youtube.com
 youtu.be
 googlevideo.com
@@ -14,8 +9,6 @@ google.com
 googleusercontent.com
 gvt1.com
 gvt2.com
-
-# --- Соцсети / мессенджеры ---
 instagram.com
 cdninstagram.com
 facebook.com
@@ -34,8 +27,6 @@ telegram.me
 telesco.pe
 whatsapp.com
 whatsapp.net
-
-# --- AI ---
 openai.com
 chatgpt.com
 oaistatic.com
@@ -45,8 +36,6 @@ claude.ai
 gemini.google.com
 perplexity.ai
 huggingface.co
-
-# --- Разработка / работа ---
 github.com
 githubusercontent.com
 githubassets.com
@@ -69,10 +58,14 @@ linear.app
 vercel.com
 netlify.com
 cloudflare.com
+cloudflare-dns.com
+mozilla.cloudflare-dns.com
+dns.google
+dns.quad9.net
+nextdns.io
+dns.adguard-dns.com
 digitalocean.com
 aws.amazon.com
-
-# --- Медиа / стриминг ---
 netflix.com
 nflxvideo.net
 spotify.com
@@ -86,8 +79,6 @@ redd.it
 redditmedia.com
 pinterest.com
 tumblr.com
-
-# --- Прочее, что обычно режут ---
 bbc.com
 bbc.co.uk
 meduza.io
@@ -102,3 +93,39 @@ proton.me
 protonmail.com
 signal.org
 torproject.org
+tiktok.com
+tiktokcdn.com
+tiktokv.com
+byteoversea.com
+musical.ly
+snapchat.com
+snap.com
+pinimg.com
+discord.media
+t.co
+copilot.microsoft.com
+bing.com
+poe.com
+character.ai
+sora.com
+chat.com
+aistudio.google.com
+generativelanguage.googleapis.com
+midjourney.com
+suno.com
+elevenlabs.io
+groq.com
+mistral.ai
+together.ai
+fireworks.ai
+replicate.com
+stability.ai
+runwayml.com
+deepai.org
+you.com
+phind.com
+hf.co
+speedtest.net
+ipinfo.io
+api.ipify.org
+ipify.org

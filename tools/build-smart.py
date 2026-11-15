@@ -70,6 +70,10 @@ def main():
     uuid, host, port, p = parse_link(open(link_path, encoding="utf-8").read().strip())
     proxy = cfg.get("proxy_domains") or read_list(PROXY)
     direct = cfg.get("direct_domains") or read_list(DIRECT)
+    # direct-правило в Xray стоит раньше proxy: пересечение молча
+    # заворачивает proxy-домен напрямую (speedtest.net и т.п.).
+    px_set = set(proxy)
+    direct = [d for d in direct if d not in px_set]
     split = cfg.get("split_routing", True)
     bypass_lan = cfg.get("bypass_lan", True)
     px = ["domain:" + d for d in proxy]
@@ -85,18 +89,9 @@ def main():
             {"type": "field", "network": "udp", "port": 443,
              "domain": px, "outboundTag": "block"},
             {"type": "field", "domain": dx, "outboundTag": "direct"},
-            {"type": "field", "port": 53, "outboundTag": "proxy"},
             {"type": "field", "domain": px, "outboundTag": "proxy"},
             {"type": "field", "network": "tcp,udp", "outboundTag": "direct"},
         ]
-        dns = {
-            "servers": [
-                {"address": "https://1.1.1.1/dns-query", "domains": px},
-                {"address": "1.1.1.1", "domains": px},
-                "localhost",
-            ],
-            "queryStrategy": "UseIP",
-        }
         final = "direct"
     else:
         rules = []
@@ -107,15 +102,10 @@ def main():
                                  "fc00::/7", "fe80::/10"],
                           "outboundTag": "direct"})
         rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "proxy"})
-        dns = {
-            "servers": [{"address": "https://1.1.1.1/dns-query"}, "localhost"],
-            "queryStrategy": "UseIP",
-        }
         final = "proxy"
 
     out = {
         "log": {"loglevel": "warning"},
-        "dns": dns,
         "inbounds": [
             {"tag": "socks-in", "listen": "127.0.0.1", "port": 1080, "protocol": "socks",
              "settings": {"auth": "noauth", "udp": True, "ip": "127.0.0.1"},
@@ -143,7 +133,10 @@ def main():
             {"tag": "direct", "protocol": "freedom", "settings": {}},
             {"tag": "block", "protocol": "blackhole", "settings": {}},
         ],
-        "routing": {"domainStrategy": "IPIfNonMatch", "rules": rules, "final": final},
+        # AsIs: не резолвим домен локально перед проксированием. Клиент
+        # отправляет домен на сервер, сервер резолвит его сам. IPIfNonMatch
+        # мог резолвить через отравленный локальный DNS и вешать соединение.
+        "routing": {"domainStrategy": "AsIs", "rules": rules, "final": final},
     }
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
