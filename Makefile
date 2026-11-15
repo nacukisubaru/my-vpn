@@ -26,7 +26,7 @@ export S_HOST S_USER S_PASS S_SSH_PORT S_MAIN_PORT S_BACKUP_PORT S_SNI S_SNI2
 export PROV_ON_EXISTS CONFIRM
 
 .PHONY: help install doctor diag test rotate rotate-port backup rollback panel \
-        links status clean-prov
+        links status clean-prov gui gui-install
 
 help: ## показать эту справку
 	@echo ""
@@ -101,3 +101,9 @@ clean-prov: ## удалить временные файлы провижинин
 	@rm -f /tmp/prov-keys.env /tmp/prov-ids.env /tmp/prov-token.txt \
 	       /tmp/prov-main.json /tmp/prov-backup.json /tmp/prov-list.json /tmp/prov-payload.json
 	@echo "временные файлы удалены"
+
+gui: ## собрать MyVPN.app
+	@./client/guard/gui/build.sh
+
+gui-install: ## собрать и установить MyVPN.app в /Applications
+	@./client/guard/gui/install-app.sh

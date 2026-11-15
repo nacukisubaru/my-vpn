@@ -316,9 +316,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     // MARK: - Paths
 
     func findRepoRoot() -> Bool {
+        var candidates: [URL] = []
+        // 1. Путь, вшитый при сборке: работает и из /Applications.
+        if let resource = Bundle.main.resourceURL?.appendingPathComponent("repo-path.txt"),
+           let text = try? String(contentsOf: resource, encoding: .utf8) {
+            let path = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !path.isEmpty { candidates.append(URL(fileURLWithPath: path)) }
+        }
+        // 2. Путь при запуске из папки проекта (старый способ).
         var u = Bundle.main.bundleURL
         for _ in 0..<4 { u = u.deletingLastPathComponent() }
-        let candidates = [u, URL(fileURLWithPath: FileManager.default.currentDirectoryPath)]
+        candidates.append(u)
+        candidates.append(URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+        // 3. Типовые места, если приложение перенесли.
+        candidates.append(FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("projects/personal/my-vpn"))
+        candidates.append(FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("my-vpn"))
         for c in candidates {
             if FileManager.default.fileExists(atPath: c.appendingPathComponent("client/guard/engine.py").path) {
                 repoRoot = c

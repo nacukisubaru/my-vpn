@@ -17,22 +17,26 @@
 ## Сборка и запуск
 
 ```bash
-./client/guard/gui/build.sh
-open client/guard/gui/MyVPN.app
+# собрать и установить в /Applications
+make gui-install
+
+# запуск из Finder / Spotlight / Launchpad
+open /Applications/MyVPN.app
 ```
 
+`make gui` только собирает `client/guard/gui/MyVPN.app`.
 Приложение unsigned — macOS может попросить открыть через правый клик → Open.
-TUN требует пароль администратора при Connect.
+TUN один раз требует `sudo ./client/guard/install-helper.sh`, дальше Connect
+идёт без пароля.
 
 ## Что в окне
 
-- **Ссылка** — файл с `vless://` ссылкой:
-  - `client/vless-url.txt` — новый сервер `149.33.59.23`;
-  - `client/vless-smart.txt` — старый `82.148.226.31`.
-- **Через VPN (proxy)** — домены, которые идут через туннель.
-- **Напрямую (direct)** — домены, которые всегда идут напрямую.
-- **Bypass LAN** — локальная сеть напрямую.
-- **Проверить конфиг** — проверка Xray/sing-box без запуска TUN.
+- слева меню **Подключение** и **Настройки**;
+- большая круглая кнопка: серая — off, жёлтая — подключение, зелёная — on,
+  красная — ошибка;
+- под кнопкой список VLESS-конфигов (импорт из буфера, удаление, выбор);
+- в **Настройках** — TUN/Split/Bypass LAN и списки proxy/direct с `+`/`−`.
+  Изменения сохраняются сразу; если VPN подключён, подключение перезапускается.
 - **Connect / Disconnect** — запуск/остановка TUN (admin).
 
 Конфиг сохраняется в `~/Library/Application Support/MyVPN/config.json`.
@@ -80,6 +84,7 @@ TUN требует пароль администратора при Connect.
 | `client/guard/engine.py` | ядро: конфиги, start/stop/check |
 | `client/guard/gui/MyVPN.swift` | AppKit UI |
 | `client/guard/gui/build.sh` | сборка `.app` |
+| `client/guard/gui/install-app.sh` | сборка и установка в `/Applications` |
 | `client/guard/Dockerfile` | тестовый Linux-образ (Xray + sing-box) |
 | `client/guard/test-docker.sh` | изолированный TUN-тест |
 | `client/guard/test-config.json` | конфиг для Docker-теста |
