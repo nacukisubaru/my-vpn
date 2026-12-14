@@ -140,7 +140,12 @@ def cmd_pick(what, exclude=""):
             print("нет доступных вариантов", file=sys.stderr)
             return 1
 
-    print(random.choice(usable))
+    # SNI — строго по приоритету из data/sni.txt: сверху лучшие.
+    # Порты по-прежнему выбираем случайно.
+    if what == "sni":
+        print(usable[0])
+    else:
+        print(random.choice(usable))
     return 0
 
 

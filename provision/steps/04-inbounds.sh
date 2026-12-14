@@ -61,8 +61,10 @@ api_ok POST /panel/api/inbounds/add /tmp/prov-backup.json >/dev/null \
 ok "резервный вход создан"
 
 info "открываю порты в firewall"
-srv "ufw allow ${S_MAIN_PORT}/tcp >/dev/null 2>&1; ufw allow ${S_BACKUP_PORT}/tcp >/dev/null 2>&1" >/dev/null 2>&1
-ok "ufw: ${S_MAIN_PORT}/tcp, ${S_BACKUP_PORT}/tcp"
+for p in "$S_MAIN_PORT" "$S_BACKUP_PORT"; do
+  fw_allow "$p" || warn "не удалось открыть ${p}/tcp — проверьте firewall"
+done
+ok "firewall: ${S_MAIN_PORT}/tcp, ${S_BACKUP_PORT}/tcp"
 
 info "проверяю, что порты реально слушаются"
 LISTEN_OK=0

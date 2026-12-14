@@ -68,5 +68,4 @@ api GET /panel/api/inbounds/list >/dev/null 2>&1 || die "API панели не �
 ok "API панели работает"
 
 info "разрешаю в firewall порт подписки 2096"
-srv 'ufw allow 2096/tcp >/dev/null 2>&1 || true' >/dev/null 2>&1
-ok "2096/tcp открыт"
+if fw_allow 2096; then ok "2096/tcp открыт"; else warn "не удалось открыть 2096/tcp — проверьте firewall"; fi

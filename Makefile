@@ -72,10 +72,10 @@ test: ## проверить туннель в контейнере
 	@./test-both.sh
 
 status: ## состояние входов и клиентов на сервере
-	@./rssh.sh 'echo "== x-ui =="; systemctl is-active x-ui; \
-	  echo "== порты =="; ss -tulpn | grep -E ":443 |:8443 " || true; \
-	  echo "== клиенты =="; sqlite3 -separator " | " /etc/x-ui/x-ui.db \
-	    "select email, round(down/1048576.0,1)||\"MB\", datetime(last_online/1000,\"unixepoch\") from client_traffics"'
+	@./rssh.sh "echo '== x-ui =='; systemctl is-active x-ui; \
+	  echo '== порты =='; ss -tulpn | grep -E ':443 |:8443 ' || true; \
+	  echo '== клиенты =='; sqlite3 -separator ' | ' /etc/x-ui/x-ui.db \
+	    \"select email, round(down/1048576.0,1)||'MB', datetime(last_online/1000,'unixepoch') from client_traffics\""
 
 rotate: ## ротация ключей и SNI (см. docs/ROTATION.md)
 	@./rotate.sh

@@ -1,11 +1,12 @@
 #!/bin/bash
 # Ротация основного входа VLESS+Reality (сброс «отпечатка» для DPI).
 #
-#   ./rotate.sh                        # случайный SNI + новые ключи, порт не меняется
+#   ./rotate.sh                        # лучший SNI по приоритету + новые ключи, порт не меняется
 #   ./rotate.sh --without-sni          # только ключи, SNI оставить прежним
 #   ./rotate.sh --sni <домен>          # вручную задать SNI (+ новые ключи)
 #   ./rotate.sh --change-port          # случайный свободный порт (+ SNI + ключи)
 #   ./rotate.sh --port 2053            # вручную задать порт (+ SNI + ключи)
+#   ./rotate.sh --host 82.148.226.31   # ротировать указанный сервер
 #   ./rotate.sh --no-keys              # не менять ключи
 #   ./rotate.sh --list-sni | --list-ports
 #   ./rotate.sh --verify-sni [домен]
@@ -14,7 +15,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-SNI=""; WITHOUT_SNI=0; CHANGE_PORT=0; PORT=""; DO_KEYS=1
+SNI=""; WITHOUT_SNI=0; CHANGE_PORT=0; PORT=""; DO_KEYS=1; HOST_OVERRIDE=""
 LIST_SNI=0; LIST_PORTS=0; VERIFY=""; RESET=""; HELP=0
 
 while [ $# -gt 0 ]; do
@@ -23,6 +24,7 @@ while [ $# -gt 0 ]; do
     --without-sni)  WITHOUT_SNI=1; shift ;;
     --change-port)  CHANGE_PORT=1; shift ;;
     --port)         PORT="$2"; shift 2 ;;
+    --host|--ip)    HOST_OVERRIDE="$2"; shift 2 ;;
     --no-keys)      DO_KEYS=0; shift ;;
     --list-sni)     LIST_SNI=1; shift ;;
     --list-ports)   LIST_PORTS=1; shift ;;
@@ -35,9 +37,13 @@ done
 
 if [ "$HELP" = 1 ]; then
   echo "Ротация SNI/порта/ключей VLESS+Reality"; echo
-  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
+
+DEFAULT_HOST=$(python3 -c "import json;print(json.load(open('secrets/server.json'))['host'])")
+if [ -n "$HOST_OVERRIDE" ]; then export MYVPN_HOST="$HOST_OVERRIDE"; fi
+TARGET_HOST="${MYVPN_HOST:-$DEFAULT_HOST}"
 
 # ============ сервисные команды ============
 [ "$LIST_SNI" = 1 ]   && { python3 tools/state.py list sni;   exit 0; }
@@ -89,6 +95,17 @@ PY
 [ -z "$MAIN_ID" ] || [ -z "$OLD_PORT" ] || [ -z "$OLD_SNI" ] && die "не удалось прочитать текущие параметры входа"
 echo "   сейчас: id=$MAIN_ID порт=$OLD_PORT sni=$OLD_SNI"
 
+sni_ok() {
+  local host="$1"
+  [ "$host" = "$OLD_SNI" ] && return 0
+  local chk
+  chk=$(./rssh.sh "echo | timeout 20 openssl s_client -connect ${host}:443 -servername ${host} -tls1_3 -alpn h2 2>/dev/null | grep -E 'subject=|ALPN protocol: h2'" 2>/dev/null)
+  case "$chk" in
+    *"subject="*"ALPN protocol: h2"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # ============ 1. снапшот ============
 echo "== 1/8 снапшот =="
 STAMP=$(date +%Y-%m-%d_%H%M%S)
@@ -109,9 +126,18 @@ if [ "$WITHOUT_SNI" = 1 ] && [ -z "$SNI" ]; then
 elif [ -n "$SNI" ]; then
   echo "   вручную → $SNI"
 else
-  SNI=$(python3 tools/state.py pick sni) || die "нет доступных SNI. Сначала: ./rotate.sh --verify-sni"
-  [ -z "$SNI" ] && die "не удалось выбрать SNI"
-  echo "   случайно → $SNI"
+  TRIED="$OLD_SNI"
+  for attempt in 1 2 3 4 5; do
+    CAND=$(python3 tools/state.py pick sni "$TRIED") || break
+    [ -z "$CAND" ] && break
+    if sni_ok "$CAND"; then
+      SNI="$CAND"; break
+    fi
+    python3 tools/state.py verified "$CAND" 0
+    TRIED="${TRIED:+$TRIED,}$CAND"
+  done
+  [ -z "$SNI" ] && die "нет рабочего SNI. Проверьте: ./rotate.sh --verify-sni"
+  echo "   по приоритету → $SNI"
 fi
 
 # ============ 3. порт ============
@@ -133,11 +159,11 @@ fi
 # ============ 4. валидация SNI ============
 echo "== 4/8 проверка SNI на сервере =="
 if [ "$SNI" != "$OLD_SNI" ]; then
-  CHK=$(./rssh.sh "echo | timeout 20 openssl s_client -connect ${SNI}:443 -servername ${SNI} -tls1_3 -alpn h2 2>/dev/null | grep -E 'subject=|ALPN protocol: h2'" 2>/dev/null)
-  case "$CHK" in
-    *"subject="*"ALPN protocol: h2"*) echo "   $SNI OK (TLS 1.3 + h2)" ;;
-    *) die "домен $SNI не годится как SNI (нужен TLS 1.3 + HTTP/2). Выберите другой: ./rotate.sh --list-sni" ;;
-  esac
+  if sni_ok "$SNI"; then
+    echo "   $SNI OK (TLS 1.3 + h2)"
+  else
+    die "домен $SNI не годится как SNI (нужен TLS 1.3 + HTTP/2). Выберите другой: ./rotate.sh --list-sni"
+  fi
 else
   echo "   без изменений"
 fi
@@ -213,7 +239,12 @@ echo "   порт $PORT слушается ✅"
 
 # ============ 7. синхронизация ============
 echo "== 7/8 синхронизация клиентов =="
-./sync-client.sh 2>&1 | grep -E "wrote|removed|removed" | sed 's/^/   /'
+if [ "$TARGET_HOST" = "$DEFAULT_HOST" ]; then
+  ./sync-client.sh 2>&1 | grep -E "wrote|removed|removed" | sed 's/^/   /'
+else
+  echo "   sync-client пропущен: он настроен на $DEFAULT_HOST, а ротация на $TARGET_HOST"
+  echo "   обнови ссылку на $TARGET_HOST через панель/QR или вручную"
+fi
 
 # ============ 8. проверка туннеля ============
 echo "== 8/8 проверка туннеля =="
@@ -229,7 +260,7 @@ if docker info >/dev/null 2>&1; then
   done
   TIP=$(docker exec rotcheck sh -c 'curl -s --max-time 20 --socks5-hostname 127.0.0.1:1080 https://api.ipify.org' 2>/dev/null)
   docker rm -f rotcheck >/dev/null 2>&1
-  if [ "$TIP" = "82.148.226.31" ]; then
+  if [ "$TIP" = "$TARGET_HOST" ]; then
     TUNNEL_OK="работает ✅"
   else
     TUNNEL_OK="НЕ РАБОТАЕТ ❌ (ответ '${TIP:-нет}')"
@@ -245,12 +276,21 @@ echo "   $TUNNEL_OK"
 rm -f /tmp/rot-list.json /tmp/rot-upd.json /tmp/rot-apply.json
 
 # ============ итог ============
-MAIN_PORT=$(python3 -c "import json;print(json.load(open('secrets/vpn.json'))['port'])")
-URL=$(cat client/vless-url.txt)
-QR="qr/main-${MAIN_PORT}.png"
-PBK=$(python3 -c "import re;u=open('client/vless-url.txt').read();print(re.search(r'pbk=([^&]+)',u).group(1))")
-SIDN=$(python3 -c "import re;u=open('client/vless-url.txt').read();print(re.search(r'sid=([^&]+)',u).group(1))")
-SUB=$(python3 -c "import json;print(json.load(open('secrets/vpn.json'))['subscription_url'])")
+if [ "$TARGET_HOST" = "$DEFAULT_HOST" ]; then
+  MAIN_PORT=$(python3 -c "import json;print(json.load(open('secrets/vpn.json'))['port'])")
+  URL=$(cat client/vless-url.txt)
+  QR="qr/main-${MAIN_PORT}.png"
+  PBK=$(python3 -c "import re;u=open('client/vless-url.txt').read();print(re.search(r'pbk=([^&]+)',u).group(1))")
+  SIDN=$(python3 -c "import re;u=open('client/vless-url.txt').read();print(re.search(r'sid=([^&]+)',u).group(1))")
+  SUB=$(python3 -c "import json;print(json.load(open('secrets/vpn.json'))['subscription_url'])")
+else
+  MAIN_PORT="$PORT"
+  URL="(ссылка для $TARGET_HOST — в панели/вручную)"
+  QR=""
+  PBK=""
+  SIDN=""
+  SUB=""
+fi
 
 echo
 echo "════════════════════════════════════════════════════════════════════"

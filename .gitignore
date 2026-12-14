@@ -13,7 +13,9 @@ vpn-tun.json
 # служебный мусор / бинарники
 .DS_Store
 .tools/
-.opencode/
+.opencode/*
+!.opencode/project-config.md
+!.opencode/project-rules.md
 
 # my-vpn client: сборка и пользовательский конфиг
 client/guard/gui/MyVPN.app/

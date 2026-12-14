@@ -8,6 +8,8 @@
 #
 # Конфиг: client/config-smart-82.json (собирается tools/build-smart.py).
 set -uo pipefail
+# GUI/launchd: soft nofile 256; Xray/CDN нужен запас.
+ulimit -n 1048576 2>/dev/null || ulimit -n 65536 2>/dev/null || true
 cd "$(dirname "$0")"
 XRAY=".tools/xray"
 CFG="client/config-smart-82.json"

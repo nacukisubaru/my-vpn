@@ -1,6 +1,9 @@
 # Пул доменов-маскировок (SNI/dest) для Reality.
 # Один домен в строке. Строки с # игнорируются.
 #
+# Список УПОРЯДОЧЕН: сверху лучшие кандидаты, ниже — запасные.
+# rotate.sh берёт первый свободный рабочий SNI, а не случайный.
+#
 # В этот список попадают ТОЛЬКО домены, прошедшие реальный тест туннеля
 # (./rotate.sh --verify-sni): TLS 1.3 + HTTP/2 + сертификат точно на этот домен.
 # Неудачные варианты (www.nvidia.com, www.dropbox.com, www.oracle.com, www.docker.com,
@@ -10,37 +13,37 @@
 #
 # Добавили новый домен? Проверьте:  ./rotate.sh --verify-sni <домен>
 # Перепроверить всё:               ./rotate.sh --verify-sni
+www.apple.com
+www.microsoft.com
+dl.google.com
+www.cloudflare.com
 cdn.jsdelivr.net
 cdnjs.cloudflare.com
-coursera.org
-dl.google.com
-docker.com
-notion.so
-npmjs.com
-pypi.org
-udemy.com
 www.adobe.com
-www.apple.com
-www.autodesk.com
 www.cisco.com
-www.cloudflare.com
-www.debian.org
-www.dell.com
-www.epicgames.com
-www.figma.com
 www.ibm.com
 www.intel.com
-www.jetbrains.com
+www.dell.com
 www.lenovo.com
-www.microsoft.com
 www.mozilla.org
+www.wikipedia.org
 www.python.org
+www.debian.org
+www.stackoverflow.com
 www.reddit.com
-www.renesas.com
+www.spotify.com
+www.zoom.us
 www.salesforce.com
 www.shopify.com
-www.spotify.com
-www.stackoverflow.com
+www.figma.com
+www.autodesk.com
+www.epicgames.com
+www.jetbrains.com
+www.renesas.com
+npmjs.com
+pypi.org
+docker.com
+notion.so
+coursera.org
+udemy.com
 www.stripe.com
-www.wikipedia.org
-www.zoom.us

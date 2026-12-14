@@ -54,6 +54,41 @@ srv_put() {
 # srv_get <remote> > local
 srv_get() { srv "base64 -w0 '$1' 2>/dev/null || base64 '$1'" | base64 -d; }
 
+# ---------- платформа сервера ----------
+
+# Определяет дистрибутив, семейство пакетов и активный firewall.
+# Заполняет OS_ID, OS_VER, PKG_FAMILY (apt|rpm), FW (firewalld|ufw|none).
+detect_platform() {
+  local out
+  out=$(srv '. /etc/os-release 2>/dev/null || true
+    if command -v apt-get >/dev/null 2>&1; then family=apt
+    elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then family=rpm
+    else family=unknown; fi
+    if systemctl is-active --quiet firewalld 2>/dev/null; then fw=firewalld
+    elif command -v ufw >/dev/null 2>&1; then fw=ufw
+    elif command -v firewall-cmd >/dev/null 2>&1; then fw=firewalld
+    else fw=none; fi
+    echo "${ID:-unknown}|${VERSION_ID:-}|${family}|${fw}"') || return 1
+  IFS='|' read -r OS_ID OS_VER PKG_FAMILY FW <<<"$out"
+  [ -n "${PKG_FAMILY:-}" ] || return 1
+  return 0
+}
+
+# fw_allow <порт> — открыть TCP-порт в активном firewall сервера.
+fw_allow() {
+  local port="$1"
+  [ -n "${FW:-}" ] || detect_platform || return 1
+  case "$FW" in
+    firewalld)
+      srv "firewall-cmd --permanent --add-port=${port}/tcp >/dev/null \
+           && firewall-cmd --reload >/dev/null" ;;
+    ufw)
+      srv "ufw allow ${port}/tcp >/dev/null 2>&1" ;;
+    *)
+      return 1 ;;
+  esac
+}
+
 # ---------- API панели 3x-ui ----------
 
 # api METHOD PATH [payload-file] — вернуть JSON

@@ -155,6 +155,8 @@
     "8.6.112.0/32"
   ],
   "bypass_lan": true,
-  "log_level": "debug",
-  "split_routing": true
+  "log_level": "warn",
+  "split_routing": true,
+  "tun_stack": "mixed",
+  "tun_mtu": 1400
 }

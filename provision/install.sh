@@ -69,19 +69,30 @@ ask S_SNI2        "  домен-маскировка резервного" "$S_S
 [ -z "${S_HOST:-}" ] && die "не задан адрес сервера"
 [ -z "${S_PASS:-}" ] && die "не задан пароль SSH"
 
+# ---------- проверка сервера ----------
+info "проверяю сервер"
+detect_platform || die "нет SSH-доступа к $S_USER@$S_HOST (проверьте адрес и пароль)"
+ok "$OS_ID $OS_VER (пакеты: $PKG_FAMILY, firewall: $FW)"
+
+case "$PKG_FAMILY" in
+  apt) PKGS="curl, socat, cron, ufw, sqlite3" ;;
+  rpm) PKGS="curl, socat, cronie, sqlite, firewalld" ;;
+esac
+
 # ---------- подтверждение ----------
 step "план действий"
 cat <<EOF
   сервер        : $S_USER@$S_HOST (SSH порт $S_SSH_PORT)
+  ОС            : $OS_ID $OS_VER
   основной вход : VLESS+Reality, порт $S_MAIN_PORT, SNI $S_SNI
   резервный вход: VLESS+Reality, порт $S_BACKUP_PORT, SNI $S_SNI2
   панель        : 3x-ui (последняя), слушает только 127.0.0.1
-  firewall      : ufw — SSH, $S_MAIN_PORT, $S_BACKUP_PORT, 2096
+  firewall      : $FW — SSH, $S_MAIN_PORT, $S_BACKUP_PORT, 2096
   ускорение     : BBR
   файлы         : secrets/, client/, qr/ в этом проекте
 
   Будет установлено на сервере:
-    • пакеты curl, socat, cron, ufw, sqlite3
+    • пакеты $PKGS
     • 3x-ui + Xray-core
     • два инбаунда VLESS+Reality (основной и резервный)
 

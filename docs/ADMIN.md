@@ -212,7 +212,7 @@ TLS 1.3 + HTTP/2 поддерживаются, домен не заблокир�
 ./rssh.sh 'x-ui log'                                     # лог ядра/панели
 ./rssh.sh 'journalctl -u x-ui --since "-15min" --no-pager | tail -50'
 ./rssh.sh 'ss -tulpn | grep -E ":443|:38217|:2096"'       # порты
-./rssh.sh 'ufw status verbose'                           # фаервол
+./rssh.sh 'ufw status verbose || firewall-cmd --list-all'  # фаервол
 ./rssh.sh 'sqlite3 /etc/x-ui/x-ui.db "select email,enable,up,down from client_traffics"'   # трафик клиентов
 ./test-tunnel.sh                                         # сквозная проверка
 ```
@@ -318,7 +318,7 @@ make install
 
 | Шаг | Действие |
 |---|---|
-| 1/6 | пакеты (curl, socat, cron, ufw, sqlite3), BBR, ufw (SSH открывается **до** включения) |
+| 1/6 | пакеты (curl, socat, cron/cronie, sqlite3) и BBR; firewall: ufw на Debian/Ubuntu, firewalld на RHEL/AlmaLinux (SSH открывается **до** включения) |
 | 2/6 | 3x-ui последней версии, привязка панели к `127.0.0.1`, API-токен, порт подписки 2096 |
 | 3/6 | генерация на сервере: 2 пары x25519, 4 shortId, 3 UUID |
 | 4/6 | проверка доменов-маскировок, создание инбаундов (main + backup), проверка что порты слушаются |

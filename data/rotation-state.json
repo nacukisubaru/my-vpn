@@ -15,7 +15,8 @@
     "www.apple.com": {
       "ok": true,
       "verified": "2026-11-05T11:09:26+03:00",
-      "cn": "www.apple.com"
+      "cn": "www.apple.com",
+      "last_used": "2026-11-15T21:58:12+03:00"
     },
     "www.microsoft.com": {
       "ok": true,
